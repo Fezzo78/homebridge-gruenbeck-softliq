@@ -10,7 +10,6 @@ class Platform {
     this.config = config || {};
     this.api = api;
     this.cached = new Map();
-    this.values = {};
     if (!this.config.email || !this.config.password) {
       log.warn('E-Mail und Passwort fehlen, Plugin ist inaktiv.');
       return;
@@ -25,24 +24,34 @@ class Platform {
 
   async start() {
     try {
-      const devices = await this.cloud.api('devices');
-      const device = devices.find((d) => d.id.toLowerCase().includes('soft'));
-      if (!device) throw new Error('Keine softliQ-Anlage im Konto gefunden');
-      this.log.info(`Gefunden: ${device.name} (${device.id})`);
-      this.setup(device);
+      const devices = (await this.cloud.api('devices')).filter((d) => d.id.toLowerCase().includes('soft'));
+      if (!devices.length) throw new Error('Keine softliQ-Anlage im Konto gefunden');
+      this.units = devices.map((device) => {
+        this.log.info(`Gefunden: ${device.name} (${device.id})`);
+        return this.setup(device);
+      });
+      this.active = 0;
       this.connect();
-      this.poll();
+      this.units.forEach((unit) => this.poll(unit));
       setInterval(() => this.live('refresh'), 60000);
-      setInterval(() => this.live('enter'), 300000);
+      setInterval(() => this.rotate(), 120000);
     } catch (err) {
       this.log.error(`${err.message} (neuer Versuch in 5 Minuten)`);
       setTimeout(() => this.start(), 300000);
     }
   }
 
+  // Live-Werte gibt es immer nur für eine Anlage, deshalb abwechselnd
+  async rotate() {
+    if (this.units.length < 2) return this.live('enter');
+    await this.live('leave');
+    this.active = (this.active + 1) % this.units.length;
+    this.ignoreUntil = Date.now() + 5000;
+    await this.live('enter');
+  }
+
   setup(device) {
     const { Service, Characteristic } = this.api.hap;
-    this.path = `devices/${device.id}`;
     const uuid = this.api.hap.uuid.generate(device.id);
     let acc = this.cached.get(uuid);
     if (!acc) {
@@ -65,8 +74,8 @@ class Platform {
     regen.onSet(async (on) => {
       if (!on) return;
       try {
-        await this.cloud.api(`${this.path}/regenerate`, 'POST');
-        this.log.info('Regeneration angefordert');
+        await this.cloud.api(`devices/${device.id}/regenerate`, 'POST');
+        this.log.info(`${device.name}: Regeneration angefordert`);
       } catch (err) {
         this.log.error(err.message);
         throw new this.api.hap.HapStatusError(this.api.hap.HAPStatus.SERVICE_COMMUNICATION_FAILURE);
@@ -74,13 +83,14 @@ class Platform {
         setTimeout(() => regen.updateValue(false), 5000);
       }
     });
-    this.services = {
+    const services = {
       salt: add(Service.MotionSensor, 'salt', 'Salz nachfüllen'),
       fault: add(Service.MotionSensor, 'fault', 'Störung'),
       running: add(Service.MotionSensor, 'running', 'Regeneriert'),
       // HomeKit hat keinen Zahlensensor, deshalb Lux = Tage
       range: add(Service.LightSensor, 'range', 'Salzreichweite in Tagen'),
     };
+    return { id: device.id, name: device.name, path: `devices/${device.id}`, services, values: {} };
   }
 
   async connect() {
@@ -96,7 +106,7 @@ class Platform {
 
   async live(action) {
     try {
-      await this.cloud.api(`${this.path}/realtime/${action}`, 'POST');
+      await this.cloud.api(`${this.units[this.active].path}/realtime/${action}`, 'POST');
     } catch (err) {
       this.log.debug(err.message);
     }
@@ -104,31 +114,36 @@ class Platform {
 
   update(values) {
     const { Characteristic } = this.api.hap;
-    Object.assign(this.values, values);
-    this.log.debug(JSON.stringify(values));
-    const { msaltrange: days, mregstatus } = this.values;
-    if (days !== undefined) {
-      if (days !== this.days) this.log.info(`Salzreichweite: ${days} Tage`);
-      this.days = days;
-      this.services.range.updateCharacteristic(Characteristic.CurrentAmbientLightLevel, Math.max(0.0001, Number(days)));
-      this.services.salt.updateCharacteristic(Characteristic.MotionDetected, Number(days) <= (this.config.saltDays || 14));
+    let unit = this.units.find((u) => u.id === values.id);
+    if (!unit) {
+      if (Date.now() < (this.ignoreUntil || 0)) return;
+      unit = this.units[this.active];
     }
-    if (mregstatus !== undefined) this.services.running.updateCharacteristic(Characteristic.MotionDetected, Number(mregstatus) > 0);
+    Object.assign(unit.values, values);
+    this.log.debug(`${unit.name}: ${JSON.stringify(values)}`);
+    const { msaltrange: days, mregstatus } = unit.values;
+    if (days !== undefined) {
+      if (days !== unit.days) this.log.info(`${unit.name}: Salzreichweite ${days} Tage`);
+      unit.days = days;
+      unit.services.range.updateCharacteristic(Characteristic.CurrentAmbientLightLevel, Math.max(0.0001, Number(days)));
+      unit.services.salt.updateCharacteristic(Characteristic.MotionDetected, Number(days) <= (this.config.saltDays || 14));
+    }
+    if (mregstatus !== undefined) unit.services.running.updateCharacteristic(Characteristic.MotionDetected, Number(mregstatus) > 0);
   }
 
-  async poll() {
+  async poll(unit) {
     const { Characteristic } = this.api.hap;
     try {
-      const info = await this.cloud.api(this.path);
+      const info = await this.cloud.api(unit.path);
       const open = (info.errors || []).filter((e) => !e.isResolved);
-      this.services.fault.updateCharacteristic(Characteristic.MotionDetected, open.length > 0);
+      unit.services.fault.updateCharacteristic(Characteristic.MotionDetected, open.length > 0);
       const text = open.map((e) => e.message || e.type).join(', ');
-      if (text && text !== this.faults) this.log.warn(`Störung: ${text}`);
-      this.faults = text;
+      if (text && text !== unit.faults) this.log.warn(`${unit.name}: Störung: ${text}`);
+      unit.faults = text;
     } catch (err) {
       this.log.warn(err.message);
     }
-    setTimeout(() => this.poll(), 300000);
+    setTimeout(() => this.poll(unit), 300000);
   }
 }
 

@@ -1,6 +1,6 @@
 {
   "name": "homebridge-gruenbeck-softliq",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Inoffizielles Homebridge-Plugin für Grünbeck softliQ SD Enthärtungsanlagen",
   "main": "index.js",
   "license": "MIT",
