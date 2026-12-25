@@ -1,0 +1,16 @@
+{
+  "pluginAlias": "GruenbeckSoftliq",
+  "pluginType": "platform",
+  "singular": true,
+  "schema": {
+    "type": "object",
+    "properties": {
+      "name": { "title": "Name", "type": "string", "default": "Enthärtungsanlage", "required": true },
+      "username": { "title": "myGrünbeck E-Mail", "type": "string", "format": "email", "required": true },
+      "password": { "title": "myGrünbeck Passwort", "type": "string", "x-schema-form": { "type": "password" }, "required": true },
+      "serial": { "title": "Seriennummer (nur bei mehreren Geräten)", "type": "string" },
+      "interval": { "title": "Abfrageintervall (Sekunden)", "type": "integer", "default": 360, "minimum": 120 },
+      "saltWarnDays": { "title": "Salzwarnung ab Reichweite (Tage)", "type": "integer", "default": 14, "minimum": 1 }
+    }
+  }
+}

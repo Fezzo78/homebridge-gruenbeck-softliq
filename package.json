@@ -1,0 +1,12 @@
+{
+  "name": "homebridge-gruenbeck-sd21",
+  "displayName": "Grünbeck softliQ SD21",
+  "version": "0.1.0",
+  "description": "Homebridge-Plugin für die Grünbeck softliQ:SD21 über die myGrünbeck-Cloud (inoffiziell)",
+  "main": "index.js",
+  "license": "MIT",
+  "keywords": ["homebridge-plugin"],
+  "engines": { "node": "^20.15.0 || ^22 || ^24", "homebridge": "^1.8.0 || ^2.0.0" },
+  "files": ["index.js", "lib", "config.schema.json"],
+  "dependencies": { "ws": "^8.18.0" }
+}
