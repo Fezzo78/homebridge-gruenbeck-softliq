@@ -4,13 +4,33 @@
   "singular": true,
   "schema": {
     "type": "object",
+    "required": [
+      "email",
+      "password"
+    ],
     "properties": {
-      "name": { "title": "Name", "type": "string", "default": "Enthärtungsanlage", "required": true },
-      "username": { "title": "myGrünbeck E-Mail", "type": "string", "format": "email", "required": true },
-      "password": { "title": "myGrünbeck Passwort", "type": "string", "x-schema-form": { "type": "password" }, "required": true },
-      "serial": { "title": "Seriennummer (nur bei mehreren Geräten)", "type": "string" },
-      "interval": { "title": "Abfrageintervall (Sekunden)", "type": "integer", "default": 360, "minimum": 120 },
-      "saltWarnDays": { "title": "Salzwarnung ab Reichweite (Tage)", "type": "integer", "default": 14, "minimum": 1 }
+      "name": {
+        "type": "string",
+        "title": "Name",
+        "default": "Grünbeck"
+      },
+      "email": {
+        "type": "string",
+        "title": "myGrünbeck E-Mail"
+      },
+      "password": {
+        "type": "string",
+        "title": "myGrünbeck Passwort",
+        "x-schema-form": {
+          "type": "password"
+        }
+      },
+      "saltDays": {
+        "type": "integer",
+        "title": "Salzwarnung ab (Tagen)",
+        "default": 14,
+        "minimum": 1
+      }
     }
   }
 }
