@@ -16,6 +16,10 @@ class Platform {
     }
     this.cloud = new Cloud(this.config.email, this.config.password);
     api.on('didFinishLaunching', () => this.start());
+    api.on('shutdown', () => {
+      clearTimeout(this.timer);
+      if (this.active) this.live('leave');
+    });
   }
 
   configureAccessory(accessory) {
@@ -30,24 +34,34 @@ class Platform {
         this.log.info(`Gefunden: ${device.name} (${device.id})`);
         return this.setup(device);
       });
-      this.active = 0;
-      this.connect();
       this.units.forEach((unit) => this.poll(unit));
-      setInterval(() => this.live('refresh'), 60000);
-      setInterval(() => this.rotate(), 120000);
+      this.readLive();
     } catch (err) {
       this.log.error(`${err.message} (neuer Versuch in 5 Minuten)`);
       setTimeout(() => this.start(), 300000);
     }
   }
 
-  // Live-Werte gibt es immer nur für eine Anlage, deshalb abwechselnd
-  async rotate() {
-    if (this.units.length < 2) return this.live('enter');
-    await this.live('leave');
-    this.active = (this.active + 1) % this.units.length;
-    this.ignoreUntil = Date.now() + 5000;
-    await this.live('enter');
+  // Live-Werte nur kurz abrufen und wieder abmelden, sonst leuchtet die Anlage dauerhaft.
+  // Es geht immer nur eine Anlage gleichzeitig, deshalb nacheinander.
+  async readLive() {
+    for (const unit of this.units) {
+      let ws;
+      this.active = unit;
+      try {
+        ws = await this.cloud.stream((values) => this.update(values), () => {});
+        await this.live('enter');
+        await this.live('refresh');
+        await new Promise((resolve) => setTimeout(resolve, this.liveMs || 20000));
+      } catch (err) {
+        this.log.warn(`Live-Verbindung: ${err.message}`);
+      } finally {
+        await this.live('leave');
+        ws?.close();
+        this.active = null;
+      }
+    }
+    this.timer = setTimeout(() => this.readLive(), 600000);
   }
 
   setup(device) {
@@ -93,20 +107,9 @@ class Platform {
     return { id: device.id, name: device.name, path: `devices/${device.id}`, services, values: {} };
   }
 
-  async connect() {
-    const retry = () => setTimeout(() => this.connect(), 30000);
-    try {
-      await this.cloud.stream((values) => this.update(values), retry);
-      await this.live('enter');
-    } catch (err) {
-      this.log.warn(`Live-Verbindung: ${err.message}`);
-      retry();
-    }
-  }
-
   async live(action) {
     try {
-      await this.cloud.api(`${this.units[this.active].path}/realtime/${action}`, 'POST');
+      await this.cloud.api(`${this.active.path}/realtime/${action}`, 'POST');
     } catch (err) {
       this.log.debug(err.message);
     }
@@ -115,10 +118,8 @@ class Platform {
   update(values) {
     const { Characteristic } = this.api.hap;
     let unit = this.units.find((u) => u.id === values.id);
-    if (!unit) {
-      if (Date.now() < (this.ignoreUntil || 0)) return;
-      unit = this.units[this.active];
-    }
+    if (!unit) unit = this.active;
+    if (!unit) return;
     Object.assign(unit.values, values);
     this.log.debug(`${unit.name}: ${JSON.stringify(values)}`);
     const { msaltrange: days, mregstatus } = unit.values;

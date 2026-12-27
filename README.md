@@ -7,7 +7,7 @@ Inoffizielles Homebridge-Plugin für Grünbeck softliQ SD (entwickelt für SD21)
 - Bewegungssensoren: Salz nachfüllen, Störung, Regeneriert
 - Salzreichweite in Tagen (als Lichtsensor, 1 Lux = 1 Tag)
 
-Mehrere Anlagen im selben Konto erscheinen als eigene Geräte. Ihre Live-Werte werden abwechselnd alle 2 Minuten abgefragt.
+Mehrere Anlagen im selben Konto erscheinen als eigene Geräte. Die Live-Werte werden alle 10 Minuten nacheinander kurz abgefragt.
 
 ## Einrichtung
 In der Plugin-Konfiguration E-Mail und Passwort der myGrünbeck-App eintragen, optional die Tage für die Salzwarnung (Standard 14). Voraussetzungen: Node.js 22, 24 oder 26.
