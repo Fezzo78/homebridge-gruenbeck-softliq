@@ -1,5 +1,5 @@
 # homebridge-gruenbeck-softliq
-
+[![verified-by-homebridge](https://img.shields.io/badge/homebridge-verified-blueviolet?color=%23491F59&style=flat)](https://github.com/homebridge/homebridge/wiki/Verified-Plugins)
 Inoffizielles Homebridge-Plugin für Grünbeck softliQ SD (entwickelt für SD21) über die myGrünbeck-Cloud.
 
 ## Funktionen
