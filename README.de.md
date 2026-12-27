@@ -17,19 +17,20 @@ In der Homebridge-Oberfläche unter **Plugins** nach `homebridge-gruenbeck-softl
 
 | Feld | Schlüssel | Bedeutung |
 |---|---|---|
+| Language / Sprache | `language` | `en` (Standard) oder `de`: Sensornamen und Logmeldungen |
 | Name | `name` | Name der Plattform (Standard: Grünbeck) |
-| myGrünbeck E-Mail | `email` | E-Mail deines myGrünbeck-Kontos |
-| myGrünbeck Passwort | `password` | Passwort deines myGrünbeck-Kontos |
-| Salzwarnung ab (Tagen) | `saltDays` | Warnung, wenn die Reichweite höchstens so viele Tage beträgt (Standard: 14) |
+| myGrünbeck email / E-Mail | `email` | E-Mail deines myGrünbeck-Kontos |
+| myGrünbeck password / Passwort | `password` | Passwort deines myGrünbeck-Kontos |
+| Salt warning at (days) / Salzwarnung ab (Tagen) | `saltDays` | Warnung, wenn die Reichweite höchstens so viele Tage beträgt (Standard: 14) |
 
 Manueller Eintrag in der `config.json`:
 
 ```json
-{ "platform": "GruenbeckSoftliq", "email": "du@example.com", "password": "geheim", "saltDays": 14 }
+{ "platform": "GruenbeckSoftliq", "email": "du@example.com", "password": "geheim", "saltDays": 14, "language": "de" }
 ```
 
 ## Anzeige in der Home-App
-Jede Anlage im Konto erscheint als eigenes Gerät. Die Namen kannst du in der Home-App ändern.
+Jede Anlage im Konto erscheint als eigenes Gerät. Die Namen kannst du in der Home-App ändern. Ein späterer Sprachwechsel benennt vorhandene Sensoren nicht um. Die Tabelle gilt für `"language": "de"`.
 
 | Name | Typ | Bedeutung |
 |---|---|---|

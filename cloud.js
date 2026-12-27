@@ -12,7 +12,8 @@ const HUB = 'prod-eu-gruenbeck-signalr.service.signalr.net/client';
 const VERSION = 'api-version=2024-05-02';
 
 class Cloud {
-  constructor(user, password) {
+  constructor(user, password, lang = 'en') {
+    this.tr = (en, de) => (lang === 'de' ? de : en);
     this.user = user;
     this.password = password;
     this.expires = 0;
@@ -28,7 +29,7 @@ class Cloud {
       const i = pair.indexOf('=');
       this.cookies[pair.slice(0, i)] = pair.slice(i + 1);
     }
-    if (res.status >= 400) throw new Error(`HTTP ${res.status} bei ${new URL(url).pathname}`);
+    if (res.status >= 400) throw new Error(`HTTP ${res.status} ${this.tr('at', 'bei')} ${new URL(url).pathname}`);
     return res;
   }
 
@@ -49,7 +50,7 @@ class Cloud {
     const page = await (await this.http(`${B2C}${TENANT}/oauth2/v2.0/authorize?${query}`)).text();
     const csrf = (page.match(/"csrf":"([^"]+)"/) || [])[1];
     const tx = (page.match(/"transId":"([^"]+)"/) || [])[1];
-    if (!csrf || !tx) throw new Error('Anmeldeseite nicht erkannt');
+    if (!csrf || !tx) throw new Error(this.tr('Login page not recognised', 'Anmeldeseite nicht erkannt'));
     const flow = `tx=${tx}&p=B2C_1A_SignInUp`;
     const answer = await (await this.http(`${B2C}${TENANT}/SelfAsserted?${flow}`, {
       method: 'POST',
@@ -57,13 +58,13 @@ class Cloud {
       body: new URLSearchParams({ request_type: 'RESPONSE', signInName: this.user, password: this.password }) })).text();
     if (!/"status":\s*"200"/.test(answer)) {
       // Nicht erneut versuchen, damit das Konto nicht gesperrt wird
-      this.rejected = Object.assign(new Error('Login fehlgeschlagen, E-Mail oder Passwort prüfen'), { fatal: true });
+      this.rejected = Object.assign(new Error(this.tr('Login failed, check email and password', 'Login fehlgeschlagen, E-Mail oder Passwort prüfen')), { fatal: true });
       throw this.rejected;
     }
     const done = await this.http(`${B2C}${TENANT}/api/CombinedSigninAndSignup/confirmed?csrf_token=${csrf}&${flow}`);
     const location = done.headers.get('location') || '';
     const code = (location.match(/[?&]code=([^&]+)/) || [])[1];
-    if (!code) throw new Error('Login fehlgeschlagen (kein Code)');
+    if (!code) throw new Error(this.tr('Login failed (no code)', 'Login fehlgeschlagen (kein Code)'));
     await this.token({ grant_type: 'authorization_code', code: decodeURIComponent(code), code_verifier: verifier, redirect_uri: REDIRECT });
   }
 

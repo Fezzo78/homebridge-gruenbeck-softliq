@@ -16,20 +16,39 @@
       },
       "email": {
         "type": "string",
-        "title": "myGrünbeck E-Mail"
+        "title": "myGrünbeck email / E-Mail"
       },
       "password": {
         "type": "string",
-        "title": "myGrünbeck Passwort",
+        "title": "myGrünbeck password / Passwort",
         "x-schema-form": {
           "type": "password"
         }
       },
       "saltDays": {
         "type": "integer",
-        "title": "Salzwarnung ab (Tagen)",
+        "title": "Salt warning at (days) / Salzwarnung ab (Tagen)",
         "default": 14,
         "minimum": 1
+      },
+      "language": {
+        "type": "string",
+        "title": "Language / Sprache",
+        "default": "en",
+        "oneOf": [
+          {
+            "title": "English",
+            "enum": [
+              "en"
+            ]
+          },
+          {
+            "title": "Deutsch",
+            "enum": [
+              "de"
+            ]
+          }
+        ]
       }
     }
   }

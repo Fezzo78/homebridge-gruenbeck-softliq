@@ -1,6 +1,6 @@
 {
   "name": "homebridge-gruenbeck-softliq",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "description": "Unofficial Homebridge plugin for Grünbeck softliQ SD water softeners",
   "main": "index.js",
   "license": "MIT",
