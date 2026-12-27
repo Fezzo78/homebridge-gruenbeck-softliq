@@ -55,7 +55,11 @@ class Cloud {
       method: 'POST',
       headers: { 'X-CSRF-TOKEN': csrf, 'X-Requested-With': 'XMLHttpRequest' },
       body: new URLSearchParams({ request_type: 'RESPONSE', signInName: this.user, password: this.password }) })).text();
-    if (!/"status":\s*"200"/.test(answer)) throw new Error('Login fehlgeschlagen, E-Mail oder Passwort prüfen');
+    if (!/"status":\s*"200"/.test(answer)) {
+      // Nicht erneut versuchen, damit das Konto nicht gesperrt wird
+      this.rejected = Object.assign(new Error('Login fehlgeschlagen, E-Mail oder Passwort prüfen'), { fatal: true });
+      throw this.rejected;
+    }
     const done = await this.http(`${B2C}${TENANT}/api/CombinedSigninAndSignup/confirmed?csrf_token=${csrf}&${flow}`);
     const location = done.headers.get('location') || '';
     const code = (location.match(/[?&]code=([^&]+)/) || [])[1];
@@ -63,7 +67,14 @@ class Cloud {
     await this.token({ grant_type: 'authorization_code', code: decodeURIComponent(code), code_verifier: verifier, redirect_uri: REDIRECT });
   }
 
-  async auth() {
+  // Gleichzeitige Abfragen teilen sich eine Anmeldung
+  auth() {
+    this.pending ||= this.authorize().finally(() => { this.pending = null; });
+    return this.pending;
+  }
+
+  async authorize() {
+    if (this.rejected) throw this.rejected;
     if (Date.now() < this.expires) return;
     if (this.refresh) {
       try {

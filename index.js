@@ -37,6 +37,10 @@ class Platform {
       this.units.forEach((unit) => this.poll(unit));
       this.readLive();
     } catch (err) {
+      if (err.fatal) {
+        this.log.error(`${err.message}. Keine weiteren Anmeldeversuche, bitte Zugangsdaten korrigieren und Homebridge neu starten.`);
+        return;
+      }
       this.log.error(`${err.message} (neuer Versuch in 5 Minuten)`);
       setTimeout(() => this.start(), 300000);
     }
@@ -79,8 +83,11 @@ class Platform {
 
     const add = (type, key, name) => {
       const service = acc.getServiceById(type, key) || acc.addService(type, name, key);
-      service.addOptionalCharacteristic(Characteristic.ConfiguredName);
-      service.setCharacteristic(Characteristic.ConfiguredName, name);
+      // Name nur beim ersten Anlegen setzen, sonst gehen Umbenennungen in der Home-App verloren
+      if (!service.testCharacteristic(Characteristic.ConfiguredName)) {
+        service.addOptionalCharacteristic(Characteristic.ConfiguredName);
+        service.setCharacteristic(Characteristic.ConfiguredName, name);
+      }
       return service;
     };
     const regen = add(Service.Switch, 'regen', 'Regeneration starten').getCharacteristic(Characteristic.On);
