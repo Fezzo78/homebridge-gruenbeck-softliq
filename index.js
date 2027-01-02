@@ -27,6 +27,8 @@ class Platform {
     this.config = config || {};
     this.api = api;
     this.cached = new Map();
+    this.timers = new Map();
+    this.stopping = false;
     const lang = TEXT[this.config.language] ? this.config.language : 'en';
     this.t = TEXT[lang];
     if (!this.config.email || !this.config.password) {
@@ -36,8 +38,37 @@ class Platform {
     this.cloud = new Cloud(this.config.email, this.config.password, lang);
     api.on('didFinishLaunching', () => this.start());
     api.on('shutdown', () => {
-      clearTimeout(this.timer);
-      if (this.active) this.live('leave');
+      if (this.active) {
+        void this.cloud.api(`${this.active.path}/realtime/leave`, 'POST').catch(() => {});
+      }
+      this.stopping = true;
+      for (const [timer, resolve] of this.timers) {
+        clearTimeout(timer);
+        if (resolve) resolve();
+      }
+      this.timers.clear();
+      this.ws?.close();
+    });
+  }
+
+  schedule(fn, delay) {
+    if (this.stopping) return null;
+    const timer = setTimeout(() => {
+      this.timers.delete(timer);
+      if (!this.stopping) void fn();
+    }, delay);
+    this.timers.set(timer, null);
+    return timer;
+  }
+
+  wait(delay) {
+    if (this.stopping) return Promise.resolve();
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        this.timers.delete(timer);
+        resolve();
+      }, delay);
+      this.timers.set(timer, resolve);
     });
   }
 
@@ -46,45 +77,58 @@ class Platform {
   }
 
   async start() {
+    if (this.stopping || this.starting) return;
+    this.starting = true;
     try {
-      const devices = (await this.cloud.api('devices')).filter((d) => d.id.toLowerCase().includes('soft'));
+      const response = await this.cloud.api('devices');
+      if (this.stopping) return;
+      const devices = response.filter((d) => d.id.toLowerCase().includes('soft'));
       if (!devices.length) throw new Error(this.t.none);
       this.units = devices.map((device) => {
         this.log.info(`${this.t.found}: ${device.name} (${device.id})`);
         return this.setup(device);
       });
       this.units.forEach((unit) => this.poll(unit));
-      this.readLive();
+      void this.readLive();
     } catch (err) {
       if (err.fatal) {
         this.log.error(`${err.message}. ${this.t.fatal}`);
         return;
       }
       this.log.error(`${err.message} (${this.t.retry})`);
-      setTimeout(() => this.start(), 300000);
+      this.schedule(() => this.start(), 300000);
+    } finally {
+      this.starting = false;
     }
   }
 
   // Live-Werte nur kurz abrufen und wieder abmelden, sonst leuchtet die Anlage dauerhaft.
   // Es geht immer nur eine Anlage gleichzeitig, deshalb nacheinander.
   async readLive() {
+    if (this.stopping || this.liveRunning) return;
+    this.liveRunning = true;
     for (const unit of this.units) {
+      if (this.stopping) break;
       let ws;
       this.active = unit;
       try {
         ws = await this.cloud.stream((values) => this.update(values), () => {});
+        this.ws = ws;
+        if (this.stopping) break;
         await this.live('enter');
         await this.live('refresh');
-        await new Promise((resolve) => setTimeout(resolve, this.liveMs || 20000));
+        await this.wait(this.liveMs || 20000);
       } catch (err) {
         this.log.warn(`${this.t.live}: ${err.message}`);
       } finally {
-        await this.live('leave');
+        if (!this.stopping) await this.live('leave');
         ws?.close();
+        if (this.ws === ws) this.ws = null;
         this.active = null;
       }
     }
-    this.timer = setTimeout(() => this.readLive(), 600000);
+    this.liveRunning = false;
+    this.schedule(() => this.readLive(), 600000);
   }
 
   setup(device) {
@@ -120,7 +164,7 @@ class Platform {
         this.log.error(err.message);
         throw new this.api.hap.HapStatusError(this.api.hap.HAPStatus.SERVICE_COMMUNICATION_FAILURE);
       } finally {
-        setTimeout(() => regen.updateValue(false), 5000);
+        this.schedule(() => regen.updateValue(false), 5000);
       }
     });
     const services = {
@@ -134,6 +178,7 @@ class Platform {
   }
 
   async live(action) {
+    if (this.stopping || !this.active) return;
     try {
       await this.cloud.api(`${this.active.path}/realtime/${action}`, 'POST');
     } catch (err) {
@@ -142,6 +187,7 @@ class Platform {
   }
 
   update(values) {
+    if (this.stopping) return;
     const { Characteristic } = this.api.hap;
     let unit = this.units.find((u) => u.id === values.id);
     if (!unit) unit = this.active;
@@ -162,6 +208,7 @@ class Platform {
     const { Characteristic } = this.api.hap;
     try {
       const info = await this.cloud.api(unit.path);
+      if (this.stopping) return;
       const open = (info.errors || []).filter((e) => !e.isResolved);
       unit.services.fault.updateCharacteristic(Characteristic.MotionDetected, open.length > 0);
       const text = open.map((e) => e.message || e.type).join(', ');
@@ -170,8 +217,9 @@ class Platform {
     } catch (err) {
       this.log.warn(err.message);
     }
-    setTimeout(() => this.poll(unit), 300000);
+    this.schedule(() => this.poll(unit), 300000);
   }
 }
 
 module.exports = (api) => api.registerPlatform(PLATFORM, Platform);
+module.exports.Platform = Platform;

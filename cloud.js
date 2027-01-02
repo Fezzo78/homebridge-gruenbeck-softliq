@@ -29,7 +29,9 @@ class Cloud {
       const i = pair.indexOf('=');
       this.cookies[pair.slice(0, i)] = pair.slice(i + 1);
     }
-    if (res.status >= 400) throw new Error(`HTTP ${res.status} ${this.tr('at', 'bei')} ${new URL(url).pathname}`);
+    if (res.status >= 400) {
+      throw Object.assign(new Error(`HTTP ${res.status} ${this.tr('at', 'bei')} ${new URL(url).pathname}`), { status: res.status });
+    }
     return res;
   }
 
@@ -88,9 +90,17 @@ class Cloud {
     await this.login();
   }
 
-  async api(path, method = 'GET') {
+  async api(path, method = 'GET', retry = true) {
     await this.auth();
-    const res = await this.http(`${API}/${path}?${VERSION}`, { method, headers: { Authorization: `Bearer ${this.access}` } });
+    const token = this.access;
+    let res;
+    try {
+      res = await this.http(`${API}/${path}?${VERSION}`, { method, headers: { Authorization: `Bearer ${token}` } });
+    } catch (err) {
+      if (err.status !== 401 || !retry) throw err;
+      if (this.access === token) this.expires = 0;
+      return this.api(path, method, false);
+    }
     const text = await res.text();
     return text ? JSON.parse(text) : null;
   }
@@ -112,6 +122,13 @@ class Cloud {
         }
       }
     };
+    // Erst zurückkehren, wenn die Verbindung steht
+    await new Promise((resolve, reject) => {
+      const fail = () => { clearTimeout(timer); ws.close(); reject(new Error(this.tr('WebSocket connection failed', 'WebSocket-Verbindung fehlgeschlagen'))); };
+      const timer = setTimeout(fail, 15000);
+      ws.addEventListener('open', () => { clearTimeout(timer); resolve(); }, { once: true });
+      ws.addEventListener('error', fail, { once: true });
+    });
     ws.onerror = () => {};
     ws.onclose = onClose;
     return ws;
